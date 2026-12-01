@@ -157,13 +157,19 @@ try {
   check("ヒントで1部屋が答えのますに置かれ、動かせなくなる", n1.lock.length === 1 && n1.at[n1.lock[0]] === n1.sol[n1.lock[0]] && (await page.locator("#pl .cell.lock").count()) === 1);
   await page.click(`#pl .cell[data-c="${n1.sol[n1.lock[0]]}"]`);
   check("ヒントの部屋を押しても動かない", (await curM(page)).at[n1.lock[0]] === n1.sol[n1.lock[0]]);
+  // ヒントの部屋が、置いてあった部屋を台へ戻すこともある（2026-12-01 の平屋は玄関がます0）。閉じる前と同じかで見る
+  const b1 = await curM(page);
   await page.reload(); await page.click("#go-d");
   n1 = await curM(page);
-  check("途中で閉じても、置いた部屋とヒントはそのまま（続きから）", n1.lock.length === 1 && Object.keys(n1.at).length >= 2 && (await page.textContent("#left")).includes("ヒント 1"));
+  check("途中で閉じても、置いた部屋とヒントはそのまま（続きから）", n1.lock.length === 1 && JSON.stringify(n1.at) === JSON.stringify(b1.at) && JSON.stringify(n1.lock) === JSON.stringify(b1.lock) && (await page.textContent("#left")).includes("ヒント 1"), JSON.stringify([b1.at, n1.at]));
   await page.click("#back"); await page.click("#go-p"); await page.locator(".lv button").first().click(); await page.click("#back"); await page.click("#go-d");
   check("練習を始めても、今日の途中経過は消えない", (await curM(page)).lock.length === 1 && (await page.evaluate(() => window.__md.mode())) === "d");
+  { // ヒントの部屋のほかに1部屋置いてから「全部もどす」を押す（ヒントの部屋だけだと押せない）
+    const c3 = await curM(page), r = c3.rooms.find((x) => c3.at[x] == null), used = Object.values(c3.at), e = [...Array(6).keys()].find((x) => !used.includes(x));
+    if (Object.keys(c3.at).length === c3.lock.length) { if (c3.sel !== r) await page.click(`.rm[data-r="${r}"]`); await page.click(`#pl .cell[data-c="${e}"]`); } }
+  check("ヒントの部屋のほかに部屋があると「全部もどす」が押せる", Object.keys((await curM(page)).at).length >= 2 && await page.isEnabled("#clear"));
   await page.click("#clear");
-  check("「全部もどす」でもヒントの部屋は残る", Object.keys((await curM(page)).at).length === 1);
+  check("「全部もどす」でもヒントの部屋は残る", Object.keys((await curM(page)).at).length === 1 && (await curM(page)).lock.length === 1);
   await solveNow(page);
   { const marks = await page.locator("#wish li").evaluateAll((lis) => lis.map((li) => [li.className, li.querySelector("i").textContent])); check("全部かなえたら、希望の印はすべて ✓", marks.length > 0 && marks.every(([c, m]) => c === "ok" && m === "✓")); }
   check("希望を全部かなえると完成になり、★2（ヒント1）が出る", (await curM(page)).done && (await page.locator(".verdict .stars .off").textContent()).length === 1 && (await page.locator("#wish li.ok").count()) === (await page.locator("#wish li").count()));
